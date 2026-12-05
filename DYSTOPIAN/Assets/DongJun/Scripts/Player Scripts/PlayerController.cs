@@ -7,6 +7,21 @@ using UnityEngine;
 public class PlayerController : MonoBehaviour
 {
     private const int ChargedAttackHitboxPoolSize = 12;
+    private readonly HashSet<UnityEngine.Object> controlLocks = new HashSet<UnityEngine.Object>();
+    public bool IsControlLocked => controlLocks.Count > 0;
+
+    public void AcquireControlLock(UnityEngine.Object owner)
+    {
+        if (owner == null || !controlLocks.Add(owner)) return;
+        horizontalVelocity = 0f;
+        isHoldingJump = false;
+        CancelChargedAttack();
+        SetNormalAttackCollidersEnabled(false);
+        normalAttackColliderDisableTime = 0f;
+        for (int i = 0; i < chargedAttackHitboxes.Length; i++) DisableChargedAttackHitbox(i);
+    }
+
+    public void ReleaseControlLock(UnityEngine.Object owner) => controlLocks.Remove(owner);
 
     [Header("Side View Plane")]
     [UnityEngine.Serialization.FormerlySerializedAs("lockedZ_")]
@@ -244,10 +259,14 @@ public class PlayerController : MonoBehaviour
     private void Update()
     {
         if (movementPlane != null) movementPlane.Prepare();
-        UpdateChargeTimer();
-        UpdateFacingDirection();
-        UpdateHorizontalMovement();
-        HandleJumpInput();
+        if (!IsControlLocked)
+        {
+            UpdateChargeTimer();
+            UpdateFacingDirection();
+            UpdateHorizontalMovement();
+            HandleJumpInput();
+        }
+        else horizontalVelocity = 0f;
         UpdateNormalAttackColliderState();
 
         ApplyMovement();
@@ -341,6 +360,7 @@ public class PlayerController : MonoBehaviour
     // Attack input providers call this API after validating their own input rules.
     public void PerformNormalAttack()
     {
+        if (IsControlLocked || !isActiveAndEnabled) return;
         bool isEmpowered = enableDistanceChargeUpgrade && distanceChargePercent >= 100f;
         Vector2 attackDirection = GetNormalAttackDirection();
         activeNormalAttackDamage = Mathf.Max(
@@ -559,6 +579,7 @@ public class PlayerController : MonoBehaviour
 
     public void BeginChargedAttack()
     {
+        if (IsControlLocked || !isActiveAndEnabled) return;
         if (isCharging)
             return;
 
@@ -603,6 +624,7 @@ public class PlayerController : MonoBehaviour
 
     private void ExecuteChargedAttack(float repeatDelaySeconds)
     {
+        if (IsControlLocked || !isActiveAndEnabled) return;
         if (!isCharging)
             return;
 

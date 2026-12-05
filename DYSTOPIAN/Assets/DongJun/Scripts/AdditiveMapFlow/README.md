@@ -278,32 +278,49 @@ yield return cameraController.MoveTo(
     resumeAfter: false);
 ```
 
-## 서브스테이지 전투 구역
+## 서브스테이지 전조와 전투 구역
 
-스테이지 1~6의 기존 서브스테이지 30개에 적용했습니다. 로비, 보스방, 분기점, 스테이지 7 진입로는 제외합니다.
+스테이지 1~6의 기존 서브스테이지 30개에 적용합니다. 로비·보스방·분기점·스테이지 7 진입로는 제외합니다. 새 씬은 만들지 않았습니다.
 
-- SectionTrigger의 **SubstageBattle**은 계속 사용하는 전투 구역 컴포넌트입니다. 몸 전체가 입구를 통과한 뒤 양쪽 전투 장벽을 닫고 전투용 카메라 범위를 적용합니다.
-- **SubstageBattleToggle → Battle Enabled**만 임시 테스트 옵션입니다. 끄면 해당 구역을 전투 없이 통과합니다. 실행 중 끄면 잠금을 풀지만 클리어로 기록하지 않습니다.
-- 임시 옵션을 정리할 때는 씬의 SubstageBattleToggle 컴포넌트들을 제거한 뒤 SubstageBattleToggle.cs를 삭제합니다. SubstageBattle과 전투용 BattleArea는 남깁니다. 영구 전투 코드는 임시 옵션을 참조하지 않으며, 옵션을 제거하면 전투가 항상 활성화됩니다.
-- BattleArea의 BattleEntrance/BattleExit는 기존 씬 로딩용 PreviousGate/NextGate와 별개입니다. 전투가 끝나도 로딩/보스 조건 때문에 닫혀 있는 기존 게이트는 그대로 유지됩니다.
-- BattleCameraFrame은 해당 서브스테이지의 입출구 안쪽만 담는 전투용 범위입니다. 일반 추적, 수동 구도, 줌, 경로 회전, 흔들림 적용 뒤 최종 화면을 제한합니다. 작은 방에서는 화면이 범위를 벗어나지 않도록 표시 크기가 줄어들 수 있습니다.
-- 전투 카메라 범위는 기존 구역 범위를 대신해 목표 구도 계산에 사용합니다. 로비에서 서브스테이지로 진입하는 중 전투가 시작되면, 진행 중인 진입 이동의 목표만 갱신하고 기존 위치·회전·크기 보간을 이어갑니다. 별도의 전투 진입 보간을 중복 적용하지 않습니다. 구역 안에서 플레이어 추적을 유지하고 입출구 경계에서만 제한합니다. 즉시 이동을 명시한 SnapToTarget과 duration 0의 MoveTo는 바로 정렬합니다.
-- 테스트 중 Game 뷰에 포커스를 둔 상태에서 **T키**를 누르면 현재 진행 중인 서브스테이지 전투만 완료합니다. 입력 처리는 임시 SubstageBattleToggle에 있으므로 이 컴포넌트를 제거하면 단축키도 함께 제거됩니다.
-- 3스테이지의 원형 경로는 평면 방용 BattleCameraFrame으로 줌을 줄이지 않습니다. 경로의 시작/끝 출입구 평면 사이에 보이는 가로 범위가 들어오도록 시선 중심을 조정하고, LevelCameraTurn.Sample이 계산한 회전·줌·내려보기·높이를 유지합니다. 전투 시작/완료 시 XZ 시선 보정만 부드럽게 전환하므로 같은 위치에서 전투를 완료해도 줌이 갑자기 바뀌지 않습니다. 일반 추적에서 경로 카메라로 들어갈 때의 위치 차이도 경로 진행량에 따라 해소하여 진입 순간의 위치 튐을 줄입니다.
-- 시작·클리어 이벤트는 SubstageBattle의 On Battle Started / On Battle Cleared에 연결합니다. 적 생성과 적 전멸 판정은 새로 만들지 않았습니다. 기존 적 전멸 이벤트 또는 상위 게임플로우에서 CompleteBattle을 호출하면 됩니다. 현재 테스트에서는 플레이 중 컴포넌트 메뉴의 Complete Battle로 확인할 수 있습니다.
-- 클리어 기록은 Core의 AdditiveMapFlow에 남겨 Additive 씬이 언로드되었다가 다시 로딩되어도 중복 전투를 시작하지 않습니다. 실행을 종료하면 초기화되는 상태이며 저장 파일에는 기록하지 않습니다.
-- 전투 도중 일반 구역 변경과 테스트 문/포털 상호작용은 막습니다. 상위 게임플로우가 TeleportTo로 강제 이동하면 현재 전투를 취소하고 잠금을 정리합니다.
+현재 테스트 설정은 **3스테이지 서브스테이지 5개만 Battle Enabled를 켠 상태**입니다. 1스테이지를 포함한 나머지 25개는 전조·전투가 꺼져 있으며 인스펙터에서 다시 켤 수 있습니다. 안쪽 입구는 카운트다운이 끝나 열린 뒤, 실제 전투가 시작되어도 다시 닫히지 않습니다. 바깥 입구·출구는 전투 종료까지 닫힌 상태를 유지합니다.
 
-| 함수 | 소속 스크립트 | 반환형 | 인자 | 역할 |
+구조는 **바깥 입구 → 전조 구간 → 안쪽 입구(SubstageEntrance) → 전투 공간 → 바깥 출구**입니다. 기존 공간의 입구 쪽 일부를 전조 구간으로 사용합니다. BattleArea/PreparationArea 아래의 SubstageEntrance 위치로 전조 구간 길이를 조정할 수 있습니다.
+
+1. 평소에는 바깥 입구를 통과할 수 있고 안쪽 입구는 닫혀 있습니다.
+2. 몸 전체가 바깥 입구를 통과하면 바깥 입구·출구를 닫고 플레이어 조작을 잠급니다. 이때부터 스테이지 카메라 범위를 적용해 전조 이전 구간이 보이지 않는 구도로 이동합니다. 콘솔에 3, 2, 1을 표시합니다. 중력과 충돌 처리는 유지합니다.
+3. 카운트다운이 끝나면 안쪽 입구와 플레이어 조작을 해제합니다. 바깥 입구·출구는 계속 닫혀 있습니다.
+4. 플레이어 몸 전체가 안쪽 입구를 지나면 전투 시작 이벤트를 호출합니다. 카메라 범위는 전조 때 적용한 상태를 유지하고, 안쪽 문도 열린 상태를 유지합니다.
+5. CompleteBattle을 호출하면 클리어를 기록하고 모든 전투용 문·조작 잠금·카메라 제한을 해제합니다. 준비 중에도 완료할 수 있습니다.
+
+**SubstageBattle → Countdown Seconds**에서 시간을 조정합니다. 기본값은 3초이며 0이면 즉시 안쪽 입구가 열립니다. 입력 잠금은 PlayerController의 소유자별 잠금을 사용하므로 다른 연출이 걸어둔 잠금을 해제하지 않습니다.
+
+**SubstageBattleToggle → Battle Enabled**는 임시 테스트 옵션입니다. 끄면 전조와 전투를 함께 건너뛰고, 실행 중 끄면 클리어 기록 없이 잠금을 정리합니다. 이 컴포넌트를 제거하면 영구 SubstageBattle은 활성 상태로 남습니다. Game 뷰에 포커스를 두고 **T키**를 누르면 카운트다운·입장 대기·전투 중 어느 상태에서든 현재 전투 전체를 완료합니다. 단축키는 임시 옵션 컴포넌트에만 있습니다.
+
+BattleEntrance/BattleExit/SubstageEntrance는 씬 로딩용 PreviousGate/NextGate와 별개입니다. 전투가 끝나도 로딩·보스 조건 때문에 닫힌 기존 게이트는 유지됩니다. 클리어 기록은 Core의 AdditiveMapFlow에 남아 씬 재로딩 후에도 유지되지만, 플레이 종료 시 초기화됩니다.
+
+### 카메라 위치 제한
+
+기존 구역과 LevelCameraTurn이 회전·줌·높이를 먼저 계산하고, 전투 제한은 위치만 보정합니다. 화면을 방에 맞추기 위한 자동 줌인이나 회전각 덮어쓰기는 하지 않습니다. 좁은 방에서 화면이 범위보다 크면 중심을 정렬하므로 문 바깥이 일부 보일 수 있습니다.
+
+평면 구간은 카메라 방향으로 투영한 BattleCameraFrame의 범위를 사용합니다. 회전 중 카메라가 방 평면과 나란해져도 각도를 강제로 되돌리지 않습니다. 회전 연출의 높이와 내려보기 각도를 유지합니다. 3스테이지 원형 경로는 경로의 출입구 평면을 기준으로 XZ 시선 중심을 보정합니다. 문 사이에 화면 전체가 들어가지 못하는 경우에도 줌은 유지합니다. 회전 연출 자체는 경로 진행량을 따라가며, 전투 시작·해제 시 위치 보정만 부드럽게 전환합니다.
+
+구역 진입 이동은 SideViewCameraFollow의 Entry Smooth Time(기본 0.4초)으로 조정합니다. 일반 추적과 범위 보정은 긴 로딩 프레임의 시간값을 제한하여 한 프레임에 크게 진행되지 않도록 합니다.
+
+### 외부 호출과 상태
+
+| 함수 | 스크립트 | 반환형 | 인자 | 동작 |
 | --- | --- | --- | --- | --- |
-| BeginBattle | SubstageBattle.cs | void | 없음 | 현재 구역에서 몸 전체가 입장했고 아직 클리어하지 않았을 때 전투를 시작 |
-| CompleteBattle | SubstageBattle.cs | void | 없음 | 클리어 기록 후 양쪽 전투 장벽과 카메라 범위를 해제 |
-| CancelBattle | SubstageBattle.cs | void | 없음 | 클리어 기록 없이 전투 장벽과 카메라 범위만 해제 |
-| HasClearedSection | AdditiveMapFlow.cs | bool | index: Scenes 배열의 구역 번호 | 해당 구역의 클리어 기록 확인 |
-| ClearSection | AdditiveMapFlow.cs | void | index: 유효한 Scenes 배열의 구역 번호 | 클리어 상태만 기록. 실제 진행 중인 전투 종료에는 CompleteBattle 사용 |
-| SetConfinement | SideViewCameraFollow.cs | void | bounds: 제한할 BoxCollider | 카메라 최종 화면을 해당 범위 안으로 제한. null이면 제한 해제 |
-| ClearConfinement | SideViewCameraFollow.cs | void | bounds: 해제하려는 BoxCollider | 현재 제한과 같은 참조일 때만 해제하여 다른 연출의 제한을 지우지 않음 |
+| BeginPreparation | SubstageBattle | void | 없음 | 현재 구역에 몸 전체가 입장했으면 전조 카운트다운 시작 |
+| BeginBattle | SubstageBattle | void | 없음 | 카운트다운 완료 후 안쪽 문을 완전히 통과했으면 실제 전투 시작. 준비 단계를 건너뛰지 않음 |
+| CompleteBattle | SubstageBattle | void | 없음 | 준비·입장 대기·전투를 완료하고 클리어 기록 후 모든 해당 잠금 해제 |
+| CancelBattle | SubstageBattle | void | 없음 | 클리어 기록 없이 현재 전조·전투의 잠금 해제 |
+| AcquireControlLock | PlayerController | void | owner: 잠금을 소유할 UnityEngine.Object | 이동 입력·점프·공격을 잠금. 중력·충돌 유지 |
+| ReleaseControlLock | PlayerController | void | owner: 잠금을 걸었던 동일 객체 | 해당 소유자의 잠금만 해제 |
+| HasClearedSection | AdditiveMapFlow | bool | index: Scenes 배열의 구역 번호 | 클리어 기록 확인 |
+| ClearSection | AdditiveMapFlow | void | index: 유효한 구역 번호 | 클리어 기록만 추가. 문까지 해제하려면 CompleteBattle 사용 |
+| SetConfinement | SideViewCameraFollow | void | bounds: 범위 BoxCollider, null이면 해제 | 회전과 줌을 유지하며 카메라 위치 제한 |
+| ClearConfinement | SideViewCameraFollow | void | bounds: 해제할 동일 BoxCollider | 지정한 현재 제한만 해제 |
 
-SubstageBattle.IsRunning은 전투 중 여부, IsCleared는 현재 구역의 클리어 기록, Active는 실행 중인 전투 구역입니다. AdditiveMapFlow.CurrentSection은 현재 활성 구역입니다.
+IsPreparing은 카운트다운, IsWaitingForEntry는 안쪽 문 개방 후 입장 대기, IsRunning은 실제 전투, IsEncounterActive는 이 세 단계를 포함한 전체 진행 상태입니다. Active는 진행 중인 SubstageBattle입니다. IsCleared는 해당 구역의 클리어 기록입니다.
 
-검증: 30개 서브스테이지의 자동 진입, 양쪽 장벽 충돌, 화면 모서리 제한, 옵션 끄기, 옵션 컴포넌트 제거, 전투 종료, 재로딩 후 클리어 유지. 실제 걸어서 입장할 때 몸이 입구에 걸린 동안 닫히지 않는지와 뒤로 걸어 나가거나 높은 위치에서 장벽을 통과할 수 없는지도 확인했습니다.
+적 생성은 On Battle Started, 전투 완료 처리는 On Battle Cleared에 연결합니다. 적 전멸 판정은 기존 시스템에서 CompleteBattle을 호출합니다. TeleportTo로 강제 이동하거나 컴포넌트를 비활성화하면 준비 중인 입력 잠금까지 정리합니다.

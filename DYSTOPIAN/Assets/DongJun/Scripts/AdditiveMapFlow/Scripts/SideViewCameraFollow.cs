@@ -13,6 +13,7 @@ public class SideViewCameraFollow : MonoBehaviour
     [Header("Follow")]
     [SerializeField] private Vector3 offset = new Vector3(0f, 2f, -10f);
     [SerializeField] private float smoothTime = 0.12f;
+    [SerializeField, Min(0.01f)] private float entrySmoothTime = 0.4f;
     [SerializeField, Min(1f)] private float rotationSpeed = 60f;
     [SerializeField] private bool followY = true;
     [SerializeField] private bool forceOrthographic = true;
@@ -32,6 +33,7 @@ public class SideViewCameraFollow : MonoBehaviour
     private float confinementTargetSize;
 
     private bool usingRouteView;
+    private bool usingTurnView;
 
     private LevelCameraTurn activeRouteTurn;
     private Vector3 routeEntryOffset;
@@ -117,7 +119,7 @@ public class SideViewCameraFollow : MonoBehaviour
     private Vector3 CalculateView(out Quaternion rotation, out float size)
     {
         var active = FindActiveZone();
-        var frame = confinement != null ? confinement : section != null ? section.cameraFrame : null;
+        var frame = section != null ? section.cameraFrame : null;
         bool vertical = section != null && section.vertical;
         rotation = target != null ? target.rotation : CameraTransform.rotation;
         Vector3 desired = target != null ? target.position + rotation * offset : followPosition;
@@ -155,8 +157,7 @@ public class SideViewCameraFollow : MonoBehaviour
 
     private Vector3 ClampToFrame(Vector3 position, float size)
     {
-        // The combat frame replaces level bounds and is solved with the target rotation.
-        if (confinement != null) return position;
+        // Authored room framing stays identical with and without combat.
         if (section != null && section.cameraFrame != null)
         {
             var frame = section.cameraFrame;
@@ -185,6 +186,7 @@ public class SideViewCameraFollow : MonoBehaviour
     private void LateUpdate()
     {
         usingRouteView = false;
+        usingTurnView = false;
         RestoreForeground();
         if (manualOverride) { ApplyManualPose(); return; }
         if (target == null || controlledCamera == null) { ConstrainView(); return; }
@@ -202,6 +204,8 @@ public class SideViewCameraFollow : MonoBehaviour
 
     private void UpdateFollowView(Vector3 desired, Quaternion rotation, float size)
     {
+        float step = Mathf.Min(Time.deltaTime, 1f / 30f);
+        float smoothing = enteringSection ? Mathf.Max(smoothTime, entrySmoothTime) : smoothTime;
         if (entryPending)
         {
             entryPosition = desired;
@@ -210,14 +214,14 @@ public class SideViewCameraFollow : MonoBehaviour
             entryPending = false;
         }
         if (enteringSection) { desired = entryPosition; rotation = entryRotation; size = entrySize; }
-        Quaternion actualRotation = Quaternion.RotateTowards(CameraTransform.rotation, rotation, rotationSpeed * Time.deltaTime);
+        Quaternion actualRotation = Quaternion.RotateTowards(CameraTransform.rotation, rotation, rotationSpeed * step);
         bool rotating = Quaternion.Angle(actualRotation, rotation) > 0.01f;
         // Orbit around the same focus while turning; slower rotation must not leave the player behind.
         desired += actualRotation * offset - rotation * offset;
         if (rotating) transitioning = true;
-        float actualSize = Mathf.SmoothDamp(controlledCamera.orthographicSize, size, ref sizeVelocity, smoothTime);
+        float actualSize = Mathf.SmoothDamp(controlledCamera.orthographicSize, size, ref sizeVelocity, smoothing, Mathf.Infinity, step);
         if (Mathf.Abs(actualSize - size) < 0.001f) actualSize = size;
-        followPosition = Vector3.SmoothDamp(followPosition, desired, ref velocity, smoothTime);
+        followPosition = Vector3.SmoothDamp(followPosition, desired, ref velocity, smoothing, Mathf.Infinity, step);
         Vector3 confined = ClampToFrame(followPosition, actualSize);
         bool frameAligned = (confined - followPosition).sqrMagnitude < 0.000001f;
         bool zoomFinished = Mathf.Abs(actualSize - size) < 0.001f;
@@ -238,6 +242,7 @@ public class SideViewCameraFollow : MonoBehaviour
     public void SnapToTarget()
     {
         usingRouteView = false;
+        usingTurnView = false;
         confinementPending = false;
         RestoreForeground();
         if (manualOverride) { ApplyManualPose(); return; }
@@ -267,6 +272,7 @@ public class SideViewCameraFollow : MonoBehaviour
         foreach (var turn in section.CameraTurns)
         {
             if (turn == null || !turn.Sample(target.position, out Quaternion rotation, out float zoom, out float progress, out float strength)) continue;
+            usingTurnView = true;
             float distance = Mathf.Max(1f, Mathf.Abs(offset.z));
             Vector3 focus = desired + baseRotation * Vector3.forward * distance;
             focus = Vector3.Lerp(focus, target.position + Vector3.up * turn.focusHeight, strength);
@@ -288,64 +294,65 @@ public class SideViewCameraFollow : MonoBehaviour
                 if (snap) routeEntryOffset = Vector3.zero;
                 float entryBlend = Mathf.SmoothStep(0f, 1f, Mathf.Abs(progress - routeEntryProgress) / Mathf.Max(0.01f, turn.fadeFraction));
                 focus += routeEntryOffset * (1f - entryBlend);
-                Vector3 boundedFocus = confinement != null ? turn.ConstrainFocus(focus, rotation, Aspect(), ref turnSize) : focus;
-                Vector3 wantedOffset = boundedFocus - focus;
-                if (snap)
-                {
-                    routeConfinementOffset = wantedOffset;
-                    routeConfinementVelocity = Vector3.zero;
-                    confinementPending = false;
-                }
-                else if (Time.deltaTime > 0f)
-                    routeConfinementOffset = Vector3.SmoothDamp(routeConfinementOffset, wantedOffset, ref routeConfinementVelocity, smoothTime);
-                Vector3 shifted = focus + routeConfinementOffset;
-                if (confinement != null)
-                {
-                    float allowedSize = turnSize;
-                    Vector3 allowed = turn.ConstrainFocus(shifted, rotation, Aspect(), ref allowedSize);
-                    if (!confinementPending || (allowed - shifted).sqrMagnitude < 0.0004f)
-                    {
-                        confinementPending = false;
-                        shifted = allowed;
-                        routeConfinementOffset = shifted - focus;
-                        turnSize = allowedSize;
-                    }
-                }
-                if (confinement == null && routeConfinementOffset.sqrMagnitude < 0.000001f)
-                    routeConfinementOffset = routeConfinementVelocity = Vector3.zero;
-                focus = shifted;
             }
             else
             {
                 activeRouteTurn = null;
                 routeEntryOffset = Vector3.zero;
-                routeConfinementOffset = routeConfinementVelocity = Vector3.zero;
             }
 
             Vector3 turnPosition = focus - rotation * Vector3.forward * (distance * zoom);
             var edgePosition = progress < 0.5f ? turn.entryCameraPosition : turn.exitCameraPosition;
             if (edgePosition != null) turnPosition = Vector3.Lerp(edgePosition.position, turnPosition, strength);
-            if (!usingRouteView) ConstrainTarget(ref turnPosition, ref rotation, ref turnSize);
+            Vector3 wantedOffset = ConfineTurnPosition(turnPosition, rotation, turnSize, turn, distance * zoom) - turnPosition;
+            if (snap)
+            {
+                routeConfinementOffset = wantedOffset;
+                routeConfinementVelocity = Vector3.zero;
+                confinementPending = false;
+            }
+            else if (Time.deltaTime > 0f)
+                routeConfinementOffset = Vector3.SmoothDamp(routeConfinementOffset, wantedOffset, ref routeConfinementVelocity, smoothTime, Mathf.Infinity, Mathf.Min(Time.deltaTime, 1f / 30f));
+            Vector3 shifted = turnPosition + routeConfinementOffset;
+            if (confinement != null)
+            {
+                Vector3 allowed = ConfineTurnPosition(shifted, rotation, turnSize, turn, distance * zoom);
+                if (!confinementPending || (allowed - shifted).sqrMagnitude < 0.0004f)
+                {
+                    confinementPending = false;
+                    shifted = allowed;
+                    routeConfinementOffset = shifted - turnPosition;
+                }
+            }
+            if (confinement == null && routeConfinementOffset.sqrMagnitude < 0.000001f)
+                routeConfinementOffset = routeConfinementVelocity = Vector3.zero;
             enteringSection = entryPending = false;
             TurnProgress = progress;
             TurnStrength = strength;
-            if (!usingRouteView && confinementPending)
-                UpdateFollowView(turnPosition, rotation, turnSize);
-            else
-            {
-                followPosition = turnPosition;
-                velocity = Vector3.zero;
-                sizeVelocity = 0f;
-                transitioning = false;
-                CameraTransform.SetPositionAndRotation(followPosition + rotation * shakeOffset, rotation);
-                if (forceOrthographic) controlledCamera.orthographicSize = turnSize;
-                UpdateNearClip();
-            }
+            followPosition = shifted;
+            velocity = Vector3.zero;
+            sizeVelocity = 0f;
+            transitioning = false;
+            CameraTransform.SetPositionAndRotation(followPosition + rotation * shakeOffset, rotation);
+            if (forceOrthographic) controlledCamera.orthographicSize = turnSize;
+            UpdateNearClip();
             ConstrainView();
             HideForeground();
             return true;
         }
         return false;
+    }
+
+    private Vector3 ConfineTurnPosition(Vector3 position, Quaternion rotation, float size, LevelCameraTurn turn, float distance)
+    {
+        if (confinement == null) return position;
+        if (usingRouteView)
+        {
+            Vector3 orbit = rotation * Vector3.forward * distance;
+            return turn.ConstrainFocus(position + orbit, rotation, Aspect(), size) - orbit;
+        }
+        GetConfinedPose(ref position, ref rotation, ref size);
+        return position;
     }
 
     private void HideForeground()
@@ -545,7 +552,7 @@ public class SideViewCameraFollow : MonoBehaviour
 
     private void ConstrainView()
     {
-        if (usingRouteView && !manualOverride) return;
+        if (usingTurnView && !manualOverride) return;
         if (confinement == null || controlledCamera == null || !controlledCamera.orthographic) return;
         if (confinementPending && !manualOverride && target != null)
         {
@@ -585,32 +592,30 @@ public class SideViewCameraFollow : MonoBehaviour
     private void GetConfinedPose(ref Vector3 position, ref Quaternion rotation, ref float size)
     {
         if (confinement == null || controlledCamera == null || !controlledCamera.orthographic) return;
-        var frame = confinement.transform;
-        Vector3 forward = frame.InverseTransformVector(rotation * Vector3.forward);
-        if (Mathf.Abs(forward.z) < 0.05f)
-        {
-            rotation = frame.rotation;
-            forward = frame.InverseTransformVector(rotation * Vector3.forward);
-        }
-        Vector3 right = frame.InverseTransformVector(rotation * Vector3.right);
-        Vector3 up = frame.InverseTransformVector(rotation * Vector3.up);
-        right -= forward * (right.z / forward.z);
-        up -= forward * (up.z / forward.z);
-        float widthPerSize = Mathf.Abs(right.x) * Aspect() + Mathf.Abs(up.x);
-        float heightPerSize = Mathf.Abs(right.y) * Aspect() + Mathf.Abs(up.y);
-        float fit = Mathf.Min(confinement.size.x / (2f * Mathf.Max(0.0001f, widthPerSize)),
-                              confinement.size.y / (2f * Mathf.Max(0.0001f, heightPerSize)));
-        size = Mathf.Min(size, Mathf.Max(0.01f, fit));
-        Vector3 local = frame.InverseTransformPoint(position);
-        Vector3 focus = local + forward * ((confinement.center.z - local.z) / forward.z);
+        // Confinement changes position only. Projecting the room avoids a singularity
+        // when a turning camera looks along the old room plane.
+        Vector3 right = rotation * Vector3.right, up = rotation * Vector3.up;
         Vector3 min = confinement.center - confinement.size * 0.5f;
         Vector3 max = confinement.center + confinement.size * 0.5f;
-        Vector3 clamped = focus;
-        clamped.x = Clamp(focus.x, min.x, max.x, size * widthPerSize);
-        clamped.y = Clamp(focus.y, min.y, max.y, size * heightPerSize);
-        position += frame.TransformVector(clamped - focus);
+        float minX = float.PositiveInfinity, maxX = float.NegativeInfinity;
+        float minY = float.PositiveInfinity, maxY = float.NegativeInfinity;
+        for (int i = 0; i < 8; i++)
+        {
+            Vector3 point = confinement.transform.TransformPoint(new Vector3(
+                (i & 1) == 0 ? min.x : max.x,
+                (i & 2) == 0 ? min.y : max.y,
+                (i & 4) == 0 ? min.z : max.z));
+            float x = Vector3.Dot(point, right), y = Vector3.Dot(point, up);
+            minX = Mathf.Min(minX, x); maxX = Mathf.Max(maxX, x);
+            minY = Mathf.Min(minY, y); maxY = Mathf.Max(maxY, y);
+        }
+        float currentX = Vector3.Dot(position, right);
+        position += right * (Clamp(currentX, minX, maxX, size * Aspect()) - currentX);
+        // Authored turn shots keep their camera elevation and down-looking angle.
+        if (usingTurnView && !manualOverride) return;
+        float currentY = Vector3.Dot(position, up);
+        position += up * (Clamp(currentY, minY, maxY, size) - currentY);
     }
-
 }
 
 

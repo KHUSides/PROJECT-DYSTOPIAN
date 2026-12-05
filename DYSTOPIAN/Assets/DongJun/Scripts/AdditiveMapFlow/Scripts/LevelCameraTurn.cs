@@ -37,12 +37,12 @@ public sealed class LevelCameraTurn : MonoBehaviour
         return true;
     }
 
-    public Vector3 ConstrainFocus(Vector3 focus, Quaternion rotation, float aspect, ref float size)
+    public Vector3 ConstrainFocus(Vector3 focus, Quaternion rotation, float aspect, float size)
     {
         Vector3 result;
         Vector3 right = rotation * Vector3.right;
         if (TryConstrainFocus(focus, right, size * aspect, out result)) return result;
-        // Reduce zoom only if the view cannot fit between the two door planes at all.
+        // If the viewport is too wide, relax the margins and center it without changing zoom.
         float low = 0f, high = size;
         Vector3 best = focus;
         for (int i = 0; i < 12; i++)
@@ -55,7 +55,7 @@ public sealed class LevelCameraTurn : MonoBehaviour
             }
             else high = candidate;
         }
-        if (low > 0.01f) size = low;
+
         return best;
     }
 

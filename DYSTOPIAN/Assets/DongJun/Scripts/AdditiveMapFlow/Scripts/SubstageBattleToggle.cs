@@ -14,7 +14,7 @@ public sealed class SubstageBattleToggle : MonoBehaviour
     private void Update()
     {
         Apply();
-        if (battle != null && battle.IsRunning && Input.GetKeyDown(KeyCode.T))
+        if (battle != null && battle.IsEncounterActive && Input.GetKeyDown(KeyCode.T))
             battle.CompleteBattle();
     }
 
