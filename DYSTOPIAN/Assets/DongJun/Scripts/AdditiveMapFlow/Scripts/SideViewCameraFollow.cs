@@ -34,6 +34,11 @@ public class SideViewCameraFollow : MonoBehaviour
 
     private bool usingRouteView;
     private bool usingTurnView;
+    private LevelCameraTurn boundaryTurn;
+    private BoxCollider rotationBounds;
+    private float minTurnProgress, maxTurnProgress;
+    private Quaternion entryBoundaryRotation, exitBoundaryRotation;
+    private bool releasingBoundaryRotation;
 
     private LevelCameraTurn activeRouteTurn;
     private Vector3 routeEntryOffset;
@@ -194,6 +199,7 @@ public class SideViewCameraFollow : MonoBehaviour
         if (hasZoomOverride) size = Mathf.Min(size, zoomOverride);
         desired = ClampToFrame(desired, size);
         if (TryApplyTurnView(desired, rotation, size)) return;
+        ResetTurnBoundary();
         routeConfinementOffset = routeConfinementVelocity = Vector3.zero;
         activeRouteTurn = null;
         routeEntryOffset = Vector3.zero;
@@ -251,6 +257,7 @@ public class SideViewCameraFollow : MonoBehaviour
         if (hasZoomOverride) size = Mathf.Min(size, zoomOverride);
         followPosition = ClampToFrame(followPosition, size);
         if (TryApplyTurnView(followPosition, rotation, size, true)) return;
+        ResetTurnBoundary();
         routeConfinementOffset = routeConfinementVelocity = Vector3.zero;
         activeRouteTurn = null;
         routeEntryOffset = Vector3.zero;
@@ -301,6 +308,9 @@ public class SideViewCameraFollow : MonoBehaviour
                 routeEntryOffset = Vector3.zero;
             }
 
+            if (usingRouteView)
+                rotation = ConstrainTurnRotation(turn, focus, rotation, turnSize, progress, snap);
+            else ResetTurnBoundary();
             Vector3 turnPosition = focus - rotation * Vector3.forward * (distance * zoom);
             var edgePosition = progress < 0.5f ? turn.entryCameraPosition : turn.exitCameraPosition;
             if (edgePosition != null) turnPosition = Vector3.Lerp(edgePosition.position, turnPosition, strength);
@@ -341,6 +351,55 @@ public class SideViewCameraFollow : MonoBehaviour
             return true;
         }
         return false;
+    }
+
+    private Quaternion ConstrainTurnRotation(LevelCameraTurn turn, Vector3 focus, Quaternion rotation, float size, float progress, bool snap)
+    {
+        if (confinement != null)
+        {
+            if (boundaryTurn != turn || rotationBounds != confinement)
+            {
+                if (boundaryTurn != null && !snap) releasingBoundaryRotation = true;
+                boundaryTurn = turn;
+                rotationBounds = confinement;
+                minTurnProgress = 0f;
+                maxTurnProgress = 1f;
+            }
+            if (progress < minTurnProgress) rotation = entryBoundaryRotation;
+            else if (progress > maxTurnProgress) rotation = exitBoundaryRotation;
+            else
+            {
+                // A correction along the route means the view has reached one of its ends.
+                Vector3 correction = turn.ConstrainFocus(focus, rotation, Aspect(), size) - focus;
+                float alongRoute = Vector3.Dot(correction, target.right);
+                if (alongRoute > 0.01f)
+                {
+                    minTurnProgress = progress;
+                    entryBoundaryRotation = rotation;
+                }
+                else if (alongRoute < -0.01f)
+                {
+                    maxTurnProgress = progress;
+                    exitBoundaryRotation = rotation;
+                }
+            }
+        }
+        // Finishing an encounter or changing rooms releases the held angle without a jump.
+        if (snap) releasingBoundaryRotation = false;
+        else if (releasingBoundaryRotation)
+        {
+            Quaternion blended = Quaternion.RotateTowards(CameraTransform.rotation, rotation, rotationSpeed * Mathf.Min(Time.deltaTime, 1f / 30f));
+            releasingBoundaryRotation = Quaternion.Angle(blended, rotation) > 0.01f;
+            rotation = blended;
+        }
+        return rotation;
+    }
+
+    private void ResetTurnBoundary()
+    {
+        boundaryTurn = null;
+        rotationBounds = null;
+        releasingBoundaryRotation = false;
     }
 
     private Vector3 ConfineTurnPosition(Vector3 position, Quaternion rotation, float size, LevelCameraTurn turn, float distance)
@@ -406,6 +465,7 @@ public class SideViewCameraFollow : MonoBehaviour
 
     public void StopFollow()
     {
+        ResetTurnBoundary();
         RestoreForeground();
         CancelManualMotion();
         manualPosition = CameraTransform.position - CameraTransform.rotation * shakeOffset;
@@ -539,6 +599,8 @@ public class SideViewCameraFollow : MonoBehaviour
     public void SetConfinement(BoxCollider bounds)
     {
         if (confinement == bounds) return;
+        if (boundaryTurn != null) releasingBoundaryRotation = true;
+        rotationBounds = null;
         confinement = bounds;
         confinementPending = bounds != null && !manualOverride && target != null;
         // Retarget the entry already in flight without restarting its motion.
