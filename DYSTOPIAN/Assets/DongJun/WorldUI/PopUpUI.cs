@@ -36,17 +36,11 @@ namespace Dystopian.UI
             panel.alpha = 0f;
             panel.DOFade(1f, .18f).SetUpdate(true);
         }
-        public void Agree()
+        public void Agree() => Complete(agree);
+        public void Cancel() => Complete(cancel);
+        private void Complete(UnityAction callback)
         {
             if (!IsOpen) return;
-            var callback = agree;
-            HideImmediate();
-            callback?.Invoke();
-        }
-        public void Cancel()
-        {
-            if (!IsOpen) return;
-            var callback = cancel;
             HideImmediate();
             callback?.Invoke();
         }

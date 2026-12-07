@@ -98,9 +98,10 @@ namespace Dystopian.UI.Editor
         private static void CreateScreen(Transform parent, ScreenUI screen)
         {
             var root = Rect("Screen UI", parent, Vector2.zero, Vector2.zero); Stretch(root);
-            screen.miniMap = Panel("MiniMap Image", root, new Vector2(176f, -174f), new Vector2(240f, 240f), Blue);
+            screen.miniMap = Panel("MiniMap Image", root, new Vector2(176f, -174f), new Vector2(240f, 240f), new Color(.045f, .065f, .09f, .96f));
             Anchor(screen.miniMap, new Vector2(0f, 1f));
-            Text("Label", screen.miniMap, "MINIMAP", Vector2.zero, new Vector2(230f, 50f), 25f);
+            screen.miniMap.gameObject.AddComponent<RectMask2D>();
+            ConfigureMiniMap(screen);
             screen.currentMap = Rect("Current Map", root, new Vector2(176f, -325f), new Vector2(350f, 45f));
             Anchor(screen.currentMap, new Vector2(0f, 1f));
             screen.currentMapText = Text("Map Name", screen.currentMap, "로비", Vector2.zero, new Vector2(340f, 45f), 28f);
@@ -128,6 +129,26 @@ namespace Dystopian.UI.Editor
             Panel("Lower Rule Image", screen.mapNotice, new Vector2(0f, -110f), new Vector2(620f, 2f), new Color(.65f, .7f, .8f));
             screen.mapNotice.gameObject.SetActive(false);
             screen.hiddenOffset = new Vector2(0f, 650f);
+        }
+        internal static LiveMiniMap ConfigureMiniMap(ScreenUI screen, Transform worldRoot = null)
+        {
+            var map = screen.GetComponent<LiveMiniMap>();
+            if (map == null) map = screen.gameObject.AddComponent<LiveMiniMap>();
+            var label = screen.miniMap.Find("Label"); if (label != null) Object.DestroyImmediate(label.gameObject);
+            screen.miniMap.GetComponent<Image>().color = new Color(.045f, .065f, .09f, .96f);
+            if (screen.miniMap.GetComponent<RectMask2D>() == null) screen.miniMap.gameObject.AddComponent<RectMask2D>();
+            map.viewport = screen.miniMap; map.worldRoot = worldRoot; map.autoTick = true;
+            if (map.markerSprite == null) map.markerSprite = AssetDatabase.GetBuiltinExtraResource<Sprite>("UI/Skin/Knob.psd");
+            RemoveAutomaticMapTick(screen);
+            EditorUtility.SetDirty(map); return map;
+        }
+        // LiveMiniMap owns its LateUpdate. Keep the public event for external listeners.
+        internal static void RemoveAutomaticMapTick(ScreenUI screen)
+        {
+            for (int i = screen.onMiniMapTick.GetPersistentEventCount() - 1; i >= 0; i--)
+                if (screen.onMiniMapTick.GetPersistentTarget(i) is LiveMiniMap && screen.onMiniMapTick.GetPersistentMethodName(i) == "Tick")
+                    UnityEditor.Events.UnityEventTools.RemovePersistentListener(screen.onMiniMapTick, i);
+            EditorUtility.SetDirty(screen);
         }
         private static void CreateMovie(Transform parent, WorldUIManager manager)
         {

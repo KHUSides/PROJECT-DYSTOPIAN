@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using DG.Tweening;
 using TMPro;
 using UnityEngine;
@@ -33,22 +32,23 @@ namespace Dystopian.UI
         public Vector2 hubPosition = Vector2.zero;
         public Vector2 foldedPosition = new Vector2(0f, -80f);
         public bool HasOpenChild => activeChild != null || activePage != null;
-        private Sequence menuTween, childTween, pageTween;
-        private Tween fadeTween, countdownTween, hubTween;
+        private Sequence menuTween, childTween;
+        private Tween pageTween, fadeTween, countdownTween, hubTween;
         private CanvasGroup activeChild, activePage;
-        private readonly Dictionary<CanvasGroup, Vector2> childHomes = new Dictionary<CanvasGroup, Vector2>();
+        private Vector2 settingsHome, exitHome;
+        private CanvasGroup[] children, pages;
+        private RectTransform[] menuButtons;
         private WorldUIManager manager;
         private bool lobby;
-        private CanvasGroup[] Children => new[] { settingsButtonChild, offOrOutButtonChild };
-        private CanvasGroup[] Pages => new[] { syncAdjustChild, confirmationPanel, gameSettingsChild, keySettingsChild };
         private Vector2 HubHidden => hubPosition + Vector2.up * pauseHub.rect.height * .5f;
 
         public void Initialize(WorldUIManager owner)
         {
+            if (manager != null) return;
             manager = owner;
-            foreach (var child in Children) childHomes[child] = ((RectTransform)child.transform).anchoredPosition;
-            pauseButton.onClick.AddListener(HandlePauseButton);
-            hubButton.onClick.AddListener(HandlePauseButton);
+            CacheLayout();
+            pauseButton.onClick.AddListener(manager.TogglePause);
+            hubButton.onClick.AddListener(manager.TogglePause);
             backdropButton.onClick.AddListener(Back);
             settingsButton.onClick.AddListener(ShowSettingsButtonChild);
             resumeButton.onClick.AddListener(() => { HideChildrenImmediate(); manager.Resume(); });
@@ -70,16 +70,17 @@ namespace Dystopian.UI
             SetSyncOffset(syncOffset.value);
             HideImmediate();
         }
-        private void HandlePauseButton()
+        private void CacheLayout()
         {
-            if (!manager.CanPause) return;
-            if (manager.State == WorldUIState.CountingDown) manager.Repause();
-            else if (manager.State == WorldUIState.Paused)
-            {
-                if (HasOpenChild) Back(); else manager.Resume();
-            }
-            else manager.Pause();
+            if (children != null) return;
+            children = new[] { settingsButtonChild, offOrOutButtonChild };
+            pages = new[] { syncAdjustChild, confirmationPanel, gameSettingsChild, keySettingsChild };
+            settingsHome = ((RectTransform)settingsButtonChild.transform).anchoredPosition;
+            exitHome = ((RectTransform)offOrOutButtonChild.transform).anchoredPosition;
+            menuButtons = new[] { (RectTransform)settingsButton.transform, (RectTransform)resumeButton.transform,
+                (RectTransform)offButton.transform, (RectTransform)outButton.transform };
         }
+        private Vector2 ChildHome(CanvasGroup child) => child == settingsButtonChild ? settingsHome : exitHome;
         public void SetLobby(bool value)
         {
             bool changed = lobby != value;
@@ -89,9 +90,9 @@ namespace Dystopian.UI
             if (changed && menuGroup.gameObject.activeSelf)
             {
                 menuTween?.Kill();
-                settingsButton.GetComponent<RectTransform>().anchoredPosition = settingsPosition;
-                resumeButton.GetComponent<RectTransform>().anchoredPosition = resumePosition;
-                (lobby ? offButton : outButton).GetComponent<RectTransform>().anchoredPosition = exitPosition;
+                menuButtons[0].anchoredPosition = settingsPosition;
+                menuButtons[1].anchoredPosition = resumePosition;
+                menuButtons[lobby ? 2 : 3].anchoredPosition = exitPosition;
                 menuGroup.alpha = 1f;
                 SetMenuInteractable(true);
                 HideChildrenImmediate();
@@ -154,9 +155,9 @@ namespace Dystopian.UI
             menuTween = DOTween.Sequence().SetUpdate(true).SetLink(gameObject);
             menuTween.Append(pauseHub.DOAnchorPos(hubPosition, animationDuration).SetEase(Ease.OutCubic));
             menuTween.Append(menuGroup.DOFade(1f, animationDuration));
-            menuTween.Join(settingsButton.GetComponent<RectTransform>().DOAnchorPos(settingsPosition, animationDuration).SetEase(Ease.OutCubic));
-            menuTween.Join(resumeButton.GetComponent<RectTransform>().DOAnchorPos(resumePosition, animationDuration).SetEase(Ease.OutCubic));
-            menuTween.Join((lobby ? offButton : outButton).GetComponent<RectTransform>().DOAnchorPos(exitPosition, animationDuration).SetEase(Ease.OutCubic));
+            menuTween.Join(menuButtons[0].DOAnchorPos(settingsPosition, animationDuration).SetEase(Ease.OutCubic));
+            menuTween.Join(menuButtons[1].DOAnchorPos(resumePosition, animationDuration).SetEase(Ease.OutCubic));
+            menuTween.Join(menuButtons[lobby ? 2 : 3].DOAnchorPos(exitPosition, animationDuration).SetEase(Ease.OutCubic));
             menuTween.OnComplete(() => SetMenuInteractable(true));
         }
         public void HideInitialButton() => HideInitialButton(null);
@@ -165,8 +166,8 @@ namespace Dystopian.UI
             menuTween?.Kill();
             SetMenuInteractable(false);
             menuTween = DOTween.Sequence().SetUpdate(true).SetLink(gameObject);
-            foreach (var button in new[] { settingsButton, resumeButton, offButton, outButton })
-                menuTween.Join(button.GetComponent<RectTransform>().DOAnchorPos(foldedPosition, animationDuration).SetEase(Ease.InCubic));
+            foreach (var button in menuButtons)
+                menuTween.Join(button.DOAnchorPos(foldedPosition, animationDuration).SetEase(Ease.InCubic));
             menuTween.Join(menuGroup.DOFade(0f, animationDuration));
             menuTween.OnComplete(() => { menuGroup.gameObject.SetActive(false); completed?.Invoke(); });
         }
@@ -192,7 +193,7 @@ namespace Dystopian.UI
             rect.anchoredPosition = origin;
             rect.localScale = Vector3.one * .5f;
             childTween = DOTween.Sequence().SetUpdate(true).SetLink(gameObject);
-            childTween.Join(rect.DOAnchorPos(childHomes[child], animationDuration).SetEase(Ease.OutCubic));
+            childTween.Join(rect.DOAnchorPos(ChildHome(child), animationDuration).SetEase(Ease.OutCubic));
             childTween.Join(rect.DOScale(1f, animationDuration));
             childTween.Join(child.DOFade(1f, animationDuration));
         }
@@ -235,24 +236,23 @@ namespace Dystopian.UI
         {
             childTween?.Kill(); pageTween?.Kill();
             activeChild = null; activePage = null;
-            foreach (var child in Children)
+            foreach (var child in children)
             {
                 child.gameObject.SetActive(false);
-                if (childHomes.TryGetValue(child, out var home)) ((RectTransform)child.transform).anchoredPosition = home;
+                ((RectTransform)child.transform).anchoredPosition = ChildHome(child);
                 child.transform.localScale = Vector3.one;
             }
-            foreach (var page in Pages) page.gameObject.SetActive(false);
+            foreach (var page in pages) page.gameObject.SetActive(false);
         }
         private void ShowPage(CanvasGroup page)
         {
             pageTween?.Kill();
-            foreach (var other in Pages) other.gameObject.SetActive(false);
+            foreach (var other in pages) other.gameObject.SetActive(false);
             activePage = page;
             page.gameObject.SetActive(true);
             page.alpha = 0f;
             page.blocksRaycasts = true;
-            pageTween = DOTween.Sequence().SetUpdate(true).SetLink(gameObject);
-            pageTween.Append(page.DOFade(1f, animationDuration));
+            pageTween = page.DOFade(1f, animationDuration).SetUpdate(true).SetLink(gameObject);
         }
         public void ClosePage()
         {
@@ -261,8 +261,7 @@ namespace Dystopian.UI
             pageTween?.Kill();
             if (page == null) return;
             page.blocksRaycasts = false;
-            pageTween = DOTween.Sequence().SetUpdate(true).SetLink(gameObject);
-            pageTween.Append(page.DOFade(0f, animationDuration));
+            pageTween = page.DOFade(0f, animationDuration).SetUpdate(true).SetLink(gameObject);
             pageTween.OnComplete(() => page.gameObject.SetActive(false));
         }
         public void EnterSyncAdjust() { ShowPage(syncAdjustChild); onEnterSyncAdjust.Invoke(); }
@@ -290,6 +289,7 @@ namespace Dystopian.UI
         public void HideImmediate()
         {
             if (pauseButton == null || bgFader == null || pauseHub == null) return;
+            CacheLayout();
             menuTween?.Kill(); fadeTween?.Kill(); countdownTween?.Kill(); hubTween?.Kill();
             bgFader.DOKill();
             bgFader.alpha = 0f;
@@ -297,8 +297,7 @@ namespace Dystopian.UI
             menuGroup.gameObject.SetActive(false);
             menuGroup.alpha = 0f;
             SetMenuInteractable(false);
-            foreach (var button in new[] { settingsButton, resumeButton, offButton, outButton })
-                button.GetComponent<RectTransform>().anchoredPosition = foldedPosition;
+            foreach (var button in menuButtons) button.anchoredPosition = foldedPosition;
             countDownUI.gameObject.SetActive(false);
             hubIcon.gameObject.SetActive(true);
             HideChildrenImmediate();

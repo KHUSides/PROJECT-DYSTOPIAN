@@ -56,15 +56,19 @@ namespace Dystopian.UI
 
         private void Update()
         {
-            if (CanPause && Input.GetKeyDown(KeyCode.Escape))
-            {
-                if (popUpUI.IsOpen) popUpUI.Cancel();
-                else if (State == WorldUIState.CountingDown) Repause();
-                else if (State == WorldUIState.Paused && pauseUI.HasOpenChild) pauseUI.Back();
-                else if (State == WorldUIState.Paused) Resume();
-                else Pause();
-            }
+            if (Input.GetKeyDown(KeyCode.Escape))
+                TogglePause();
             if (State == WorldUIState.Playing) screenUI.Tick();
+        }
+
+        public void TogglePause()
+        {
+            if (!CanPause) return;
+            if (popUpUI.IsOpen) popUpUI.Cancel();
+            else if (State == WorldUIState.CountingDown) Repause();
+            else if (State == WorldUIState.Paused && pauseUI.HasOpenChild) pauseUI.Back();
+            else if (State == WorldUIState.Paused) Resume();
+            else Pause();
         }
 
         public void SetLobby(bool value)
@@ -93,8 +97,7 @@ namespace Dystopian.UI
             if (!CanPause || State != WorldUIState.Paused || pauseUI.HasOpenChild || popUpUI.IsOpen) return;
             if (isLobby)
             {
-                resetCountdown?.Kill();
-                resetCountdown = null;
+                StopCountdown();
                 State = WorldUIState.Playing;
                 ReleasePause();
                 pauseUI.ResumeWithoutCountdown();
@@ -129,8 +132,7 @@ namespace Dystopian.UI
         public void Repause()
         {
             if (State != WorldUIState.CountingDown || IsMoviePlaying) return;
-            resetCountdown?.Kill();
-            resetCountdown = null;
+            StopCountdown();
             State = WorldUIState.Paused;
             pauseUI.Pause();
         }
@@ -175,8 +177,7 @@ namespace Dystopian.UI
 
         public void GameOver()
         {
-            resetCountdown?.Kill();
-            resetCountdown = null;
+            StopCountdown();
             ReleasePause();
             State = WorldUIState.GameOver;
             onGameOverStarted.Invoke();
@@ -213,17 +214,13 @@ namespace Dystopian.UI
             onGameOverDismissed.Invoke();
         }
 
-        public void RequestOff()
+        public void RequestOff() => RequestExit(false);
+        public void RequestOut() => RequestExit(true);
+        private void RequestExit(bool toLobby)
         {
-            if (State != WorldUIState.Paused || !isLobby) return;
-            exitingToLobby = false;
-            pauseUI.ShowOffOrOutButtonChild("게임을 종료할까요?");
-        }
-        public void RequestOut()
-        {
-            if (State != WorldUIState.Paused || isLobby) return;
-            exitingToLobby = true;
-            pauseUI.ShowOffOrOutButtonChild("로비로 돌아갈까요?");
+            if (State != WorldUIState.Paused || isLobby == toLobby) return;
+            exitingToLobby = toLobby;
+            pauseUI.ShowOffOrOutButtonChild(toLobby ? "로비로 돌아갈까요?" : "게임을 종료할까요?");
         }
         public void ConfirmExit()
         {
@@ -255,14 +252,18 @@ namespace Dystopian.UI
 
         private void OnDisable()
         {
-            resetCountdown?.Kill();
-            resetCountdown = null;
+            StopCountdown();
             ReleasePause();
             if (pauseUI != null) pauseUI.HideImmediate();
             if (movieUI != null) movieUI.ResetImmediate();
             if (gameOverUI != null) gameOverUI.HideImmediate();
             IsMoviePlaying = false;
             State = WorldUIState.Playing;
+        }
+        private void StopCountdown()
+        {
+            resetCountdown?.Kill();
+            resetCountdown = null;
         }
     }
 }
