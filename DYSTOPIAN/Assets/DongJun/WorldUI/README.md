@@ -22,6 +22,8 @@
 - `ScreenUI.Out(duration)`은 화면 밖, `In(duration)`은 화면 안으로 이동합니다.
 - `MovieStart(duration, distance)`와 `MovieEnd(duration, distance)`는 초 단위 시간과 Canvas 좌표의 이동량을 받습니다. 매니저의 인자 없는 오버로드는 Inspector 기본값을 사용합니다.
 - 영화 진입부터 퇴장 완료까지 ESC 및 일시정지 버튼을 잠급니다. 영화 진입은 게임 시간이나 BGM을 자동으로 멈추지 않습니다. 연출의 게임 진행 제어는 호출자가 담당합니다.
+- `LyricsFadeIn(float duration = .3f)` / `LyricsFadeOut(float duration = .3f)`로 가사를 지정한 초 동안 페이드합니다. 숨겨진 가사는 투명도 0부터 표시하고, 반대 페이드로 전환하면 현재 투명도에서 이어집니다. 시간이 0 이하면 즉시 처리하며, 페이드 아웃 완료 시 가사 오브젝트를 숨깁니다. `WorldUIManager`에서 호출할 수 있고, 반환값은 없습니다.
+- `LyricsEnable()` / `LyricsDisable()`은 진행 중인 가사 페이드를 취소하고 즉시 표시/숨김 처리합니다. 다시 표시할 때 투명도는 1로 복구됩니다. 가사 문구는 `SetLyrics(string)`으로 따로 지정합니다. `MovieEnd()`·초기화·UI 비활성화도 가사 페이드를 중단하고 즉시 숨깁니다.
 - UI 애니메이션과 카운트다운은 DOTween의 independent update를 사용합니다. 변경 중인 tween을 취소하여 재호출 시 누적하지 않습니다.
 - 매니저 비활성화/씬 종료 시 UI가 소유한 시간 정지를 해제합니다.
 

@@ -165,6 +165,8 @@ namespace Dystopian.UI
         public void LyricsEnable() => movieUI.LyricsEnable();
         public void SetLyrics(string lyrics) => movieUI.SetLyrics(lyrics);
         public void LyricsDisable() => movieUI.LyricsDisable();
+        public void LyricsFadeIn(float duration = .3f) => movieUI.LyricsFadeIn(duration);
+        public void LyricsFadeOut(float duration = .3f) => movieUI.LyricsFadeOut(duration);
         public void ShowCurrentMap() => screenUI.ShowCurrentMap();
         public void RefreshCurrentMap(string mapName) => screenUI.RefreshCurrentMap(mapName);
         public void HideCurrentMap() => screenUI.HideCurrentMap();

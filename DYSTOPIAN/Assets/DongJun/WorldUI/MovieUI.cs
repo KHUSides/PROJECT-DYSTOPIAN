@@ -10,6 +10,7 @@ namespace Dystopian.UI
         public TMP_Text movieLyrics;
         private Vector2 upperHome, belowHome;
         private Sequence coverTween;
+        private Tween lyricsTween;
         private bool initialized;
         public void Initialize()
         {
@@ -46,9 +47,52 @@ namespace Dystopian.UI
             coverTween.Join(movieCover_Below.DOAnchorPos(lower, duration));
             return coverTween.SetEase(Ease.InOutSine);
         }
-        public void LyricsEnable() => movieLyrics.gameObject.SetActive(true);
+        public void LyricsEnable()
+        {
+            StopLyricsFade();
+            if (movieLyrics == null) return;
+            movieLyrics.alpha = 1f;
+            movieLyrics.gameObject.SetActive(true);
+        }
         public void SetLyrics(string lyrics) => movieLyrics.text = lyrics ?? string.Empty;
-        public void LyricsDisable() { if (movieLyrics != null) movieLyrics.gameObject.SetActive(false); }
+        public void LyricsDisable()
+        {
+            StopLyricsFade();
+            if (movieLyrics == null) return;
+            movieLyrics.gameObject.SetActive(false);
+            movieLyrics.alpha = 1f;
+        }
+        public void LyricsFadeIn(float duration = .3f) => FadeLyrics(true, duration);
+        public void LyricsFadeOut(float duration = .3f) => FadeLyrics(false, duration);
+        private void FadeLyrics(bool show, float duration)
+        {
+            StopLyricsFade();
+            if (movieLyrics == null) return;
+            if (duration <= 0f)
+            {
+                if (show) LyricsEnable(); else LyricsDisable();
+                return;
+            }
+            if (show)
+            {
+                if (!movieLyrics.gameObject.activeSelf) movieLyrics.alpha = 0f;
+                movieLyrics.gameObject.SetActive(true);
+            }
+            else if (!movieLyrics.gameObject.activeSelf) return;
+            lyricsTween = DOTween.To(() => movieLyrics.alpha, value => movieLyrics.alpha = value,
+                show ? 1f : 0f, duration).SetEase(Ease.Linear).SetUpdate(true)
+                .SetTarget(movieLyrics).SetLink(gameObject);
+            lyricsTween.OnComplete(() =>
+            {
+                lyricsTween = null;
+                if (!show) LyricsDisable();
+            });
+        }
+        private void StopLyricsFade()
+        {
+            lyricsTween?.Kill();
+            lyricsTween = null;
+        }
         public void ResetImmediate()
         {
             coverTween?.Kill();
