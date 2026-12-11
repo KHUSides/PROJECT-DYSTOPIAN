@@ -26,7 +26,8 @@
 | UpArrow | 테스트 플레이어 점프 |
 | E | NPC 대화 시작 / 다음 대사 |
 | Space / Enter | 다음 대사 |
-| Escape | 대화 취소 |
+| Q | 대화 취소 |
+| Escape | 대화창을 유지한 채 일시정지 |
 
 ---
 
@@ -213,7 +214,7 @@ private void HandleDialogueEnded(
     bool completed)
 {
     // completed == true: 마지막 대사까지 정상 종료
-    // completed == false: Escape 등으로 중단
+    // completed == false: Q 등으로 중단
 }
 ```
 

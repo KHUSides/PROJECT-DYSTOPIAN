@@ -33,6 +33,7 @@ namespace Dystopian.EnemyTest
         [SerializeField, Min(1)] private int singleNoteDamage = 8;
 
         [Header("Long Note Charging Shot")]
+        [SerializeField] private EnemyProjectile chargedProjectilePrefab;
         [SerializeField, Min(1)] private int longNoteMinDamage = 16;
         [SerializeField, Min(1)] private int longNoteMaxDamage = 32;
         [SerializeField, Min(0.01f)] private float fullChargeSeconds = 1.5f;
@@ -175,20 +176,21 @@ namespace Dystopian.EnemyTest
                 return null;
             }
 
-            isCharging = false;
             RefreshTargetFacing();
 
             if (!CanUseAttackNow() || !CanFireAtTarget())
             {
                 LogShotBlocked("Charged Long Note Shot");
+                CancelLongNoteCharge();
                 return null;
             }
 
+            isCharging = false;
             float chargeSeconds = Mathf.Max(0f, Time.time - chargeStartTime);
             float chargeRatio = Mathf.Clamp01(chargeSeconds / fullChargeSeconds);
             int damage = Mathf.RoundToInt(Mathf.Lerp(longNoteMinDamage, longNoteMaxDamage, chargeRatio));
             LongNoteChargedAttackPerformed?.Invoke();
-            return FireProjectile("Charged Long Note Shot", damage, chargedProjectileSpeed, chargedProjectileHitRadius);
+            return FireProjectile("Charged Long Note Shot", damage, chargedProjectileSpeed, chargedProjectileHitRadius, chargedProjectilePrefab);
         }
 
         [ContextMenu("Release Long Note Charge")]
@@ -245,9 +247,10 @@ namespace Dystopian.EnemyTest
             facingSign = enemyController.FacingSign >= 0 ? 1 : -1;
         }
 
-        private GameObject FireProjectile(string shotName, int damage, float shotSpeed, float hitRadius)
+        private GameObject FireProjectile(string shotName, int damage, float shotSpeed, float hitRadius, EnemyProjectile prefabOverride = null)
         {
-            if (projectilePrefab == null)
+            EnemyProjectile selectedPrefab = prefabOverride != null ? prefabOverride : projectilePrefab;
+            if (selectedPrefab == null)
             {
                 if (logAttacks)
                 {
@@ -260,7 +263,7 @@ namespace Dystopian.EnemyTest
             lastAttackTime = Time.time;
             Vector3 direction = Vector3.right * facingSign;
             Vector3 spawnPosition = GetProjectileSpawnPosition();
-            EnemyProjectile projectile = Instantiate(projectilePrefab, spawnPosition, Quaternion.identity);
+            EnemyProjectile projectile = Instantiate(selectedPrefab, spawnPosition, Quaternion.identity);
             projectile.name = $"{name}_{shotName.Replace(" ", string.Empty)}";
             projectile.Initialize(
                 damage,

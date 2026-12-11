@@ -25,7 +25,7 @@ namespace Dystopian.EnemyTest
         [Header("Input")]
         [SerializeField] private KeyCode advanceKey = KeyCode.Space;
         [SerializeField] private KeyCode alternateAdvanceKey = KeyCode.Return;
-        [SerializeField] private KeyCode closeKey = KeyCode.Escape;
+        [SerializeField] private KeyCode closeKey = KeyCode.Q;
         [SerializeField] private bool interactionKeyAlsoAdvances = true;
         [SerializeField] private KeyCode interactionKey = KeyCode.E;
 
@@ -73,6 +73,9 @@ namespace Dystopian.EnemyTest
                 return;
 
             UpdateDialogueWorldTransform();
+
+            if (Time.timeScale <= 0f || Input.GetKeyDown(KeyCode.Escape))
+                return;
 
             if (Input.GetKeyDown(closeKey))
             {
@@ -184,7 +187,7 @@ namespace Dystopian.EnemyTest
                 bodyText.text = line.Text;
 
             if (continueHintText != null)
-                continueHintText.text = defaultContinueHint;
+                continueHintText.text = $"{defaultContinueHint}  |  {closeKey} : 취소";
 
             line.NotifyShown();
         }

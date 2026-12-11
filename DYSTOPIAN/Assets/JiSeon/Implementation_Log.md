@@ -6,6 +6,14 @@
 
 ---
 
+## 2026-11-26 - Phase 2 갑옷 마법사 기본 프리팹
+
+- `Assets/JiSeon/Prefabs/Enemies/ArmoredMage.prefab`: 기존 원거리 경비병을 별도 프리팹으로 복제. `EnemyController`, `EnemyHealth`, `EnemyRangedCombat`, `EnemyRhythmCombatBridge`, `EnemyAnimationController`와 기존 마법 투사체를 재사용합니다.
+- `Assets/JiSeon/Scenes/EnemyBossNPC_Test.unity`: 시작 위치 기준 플레이어 왼쪽에 마법사를 배치했습니다. `R` → `T`로 차트를 시작해 공격을, 마법사 근처에서 `A`로 플레이어 공격을 테스트합니다.
+- Unity Play 모드에서 추격, 단일·롱 노트 발사 및 플레이어 명중을 확인했습니다. 플레이어 일반 공격 네 번으로 HP가 100에서 0으로 내려가 사망하고 비활성화됐습니다.
+- 외형은 마법사 로브와 오른손 드루이드 지팡이를 사용합니다. 기존 원거리 애니메이션과 강화 투사체를 재사용합니다.
+- 최종 외형 Play 모드 검증: 롱 노트 차징·공격과 피격·사망 Animator 상태, 명중하지 않은 강화 투사체의 약 3초 후 소멸, 사망 후 오브젝트 비활성화를 확인했습니다.
+
 ## 작업 기준
 
 - 작업 루트: `Assets/JiSeon`
@@ -1302,7 +1310,8 @@ Enemy와 Merlin Boss의 애니메이션 재생 속도를 전반적으로 빠르�
 | D 누름 / 뗌 | 플레이어 롱 노트 시작 / 종료 입력 |
 | E | NPC 대화 시작 / 다음 대사 |
 | Space / Enter | NPC 다음 대사 |
-| Escape | NPC 대화 취소 |
+| Q | NPC 대화 취소 |
+| Escape | 대화창을 유지한 채 일시정지 |
 | R | 리듬 UI 표시 / 숨김 |
 | T | 리듬 차트 시작 / 정지 |
 
